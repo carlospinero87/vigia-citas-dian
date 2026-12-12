@@ -2,10 +2,10 @@ name: Vigía citas DIAN
 
 on:
   schedule:
-    # Cada 10 minutos, 6:00 a. m. – 10:50 p. m. hora Colombia (11:00–03:50 UTC).
+    # Cada 5 minutos (mínimo de GitHub), 6:00 a. m. – 10:55 p. m. hora Colombia (11:00–03:55 UTC).
     # GitHub puede retrasar unos minutos las ejecuciones programadas.
-    - cron: '*/10 11-23 * * *'
-    - cron: '*/10 0-3 * * *'
+    - cron: '*/5 11-23 * * *'
+    - cron: '*/5 0-3 * * *'
   workflow_dispatch: {}   # botón "Run workflow" para probar a mano
 
 permissions:
@@ -46,6 +46,7 @@ jobs:
         env:
           TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         with:
           script: |
             const fs = require('fs');
@@ -55,6 +56,20 @@ jobs:
             const hora = new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota' });
             core.summary.addRaw(`Estado: **${r.estado}** · ${hora}\n\n${r.detalle || ''}`).write();
             if (r.estado !== 'hay_cupo') return;
+
+            // Aviso inmediato al celular por ntfy (cada vez que haya cupo). Al tocarlo abre el portal.
+            if (process.env.NTFY_TOPIC) {
+              await fetch(`https://ntfy.sh/${process.env.NTFY_TOPIC}`, {
+                method: 'POST',
+                headers: {
+                  'Title': 'HAY CUPO DIAN - toca para agendar',
+                  'Priority': 'urgent',
+                  'Tags': 'rotating_light',
+                  'Click': 'https://agendamiento.dian.gov.co/'
+                },
+                body: `${hora}\nAgendar cita > Persona Natural > Videoatencion > Devoluciones > Tramites > vehiculos electricos o hibridos (Bogota)`
+              });
+            }
 
             // Un solo aviso por tanda: no crea otro issue si ya hay uno abierto.
             const abiertos = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'cupo' });
