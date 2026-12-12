@@ -1,0 +1,9 @@
+{
+  "name": "vigia-citas-dian",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Avisa cuando la DIAN abre citas de Devoluciones (persona natural, videoatención). Solo avisa: no agenda.",
+  "type": "module",
+  "scripts": { "start": "node vigia.js" },
+  "dependencies": { "playwright": "^1.51.0" }
+}
