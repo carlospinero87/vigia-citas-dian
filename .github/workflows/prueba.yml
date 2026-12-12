@@ -11,9 +11,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@v7
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         with:
           script: |
             const hora = new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota' });
+            if (process.env.NTFY_TOPIC) {
+              await fetch(`https://ntfy.sh/${process.env.NTFY_TOPIC}`, {
+                method: 'POST',
+                headers: { 'Title': 'PRUEBA - aviso DIAN', 'Priority': 'urgent', 'Tags': 'test_tube', 'Click': 'https://agendamiento.dian.gov.co/' },
+                body: `Prueba ${hora}. Si te llego, el vigia funciona. Toca para abrir el portal.`
+              });
+            }
             await github.rest.issues.create({
               ...context.repo,
               title: `🧪 PRUEBA de aviso – ${hora}`,
