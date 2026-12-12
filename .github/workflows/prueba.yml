@@ -1,0 +1,22 @@
+name: Prueba de aviso
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  issues: write
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const hora = new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota' });
+            await github.rest.issues.create({
+              ...context.repo,
+              title: `🧪 PRUEBA de aviso – ${hora}`,
+              body: 'Esto es solo una prueba: si te llegó esta notificación al celular, el vigía te avisará cuando haya cupo real.\n\nCierra este issue.',
+              labels: ['prueba']
+            });
