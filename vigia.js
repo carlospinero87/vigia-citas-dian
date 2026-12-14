@@ -47,10 +47,16 @@ try {
     const lineas = texto.split('\n').map(s => s.trim()).filter(Boolean);
     const tramites = lineas.filter(l => hayTramite.test(l));
     r.tramites = tramites.slice(0, 20);
-    if (tramites.length) {
+    const ciudad = new RegExp(CIUDAD, 'i');
+    const deMiCiudad = tramites.filter(l => ciudad.test(l));
+    if (deMiCiudad.length) {
+      // Solo avisa si el cupo es de la seccional buscada (Bogotá). Cupos de otras ciudades no sirven.
       r.estado = 'hay_cupo';
-      const ciudad = new RegExp(CIUDAD, 'i');
-      r.detalle = tramites.some(l => ciudad.test(l)) ? 'Hay trámite para la ciudad buscada.' : 'Hay trámites, revisa si está tu ciudad.';
+      r.tramites = deMiCiudad.slice(0, 20);
+      r.detalle = 'Hay trámite para la ciudad buscada.';
+    } else if (tramites.length) {
+      r.estado = 'sin_cupo';
+      r.detalle = 'Solo hay cupo en otras ciudades: ' + tramites.slice(0, 5).join(' | ');
     } else {
       r.estado = 'revisar';
       r.detalle = 'No salió el aviso ni la lista de trámites; revisar captura.';
