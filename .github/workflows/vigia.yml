@@ -6,10 +6,16 @@ on:
     # GitHub puede retrasar unos minutos las ejecuciones programadas.
     - cron: '*/5 11-23 * * *'
     - cron: '*/5 0-3 * * *'
-  workflow_dispatch: {}   # botón "Run workflow" para probar a mano
+  workflow_dispatch:      # lo dispara cron-job.org cada 5 min (y el botón "Run workflow")
+    inputs:
+      resumen:
+        description: 'Enviar ya el resumen diario al celular (prueba)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read
   issues: write
 
 concurrency:
@@ -55,6 +61,47 @@ jobs:
             const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const hora = new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota' });
             core.summary.addRaw(`Estado: **${r.estado}** · ${hora}\n\n${r.detalle || ''}`).write();
+
+            // Resumen diario al celular: lo manda la revisión disparada entre 8:00 y 8:04 pm (hora Bogotá),
+            // o cualquier ejecución manual con la casilla "resumen" marcada.
+            const yo = (await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: context.runId })).data;
+            const creada = new Date(yo.created_at);
+            const bog = new Date(creada.toLocaleString('en-US', { timeZone: 'America/Bogota' }));
+            const forzado = context.payload.inputs && String(context.payload.inputs.resumen) === 'true';
+            if (process.env.NTFY_TOPIC && (forzado || (bog.getHours() === 20 && bog.getMinutes() < 5))) {
+              const desde = new Date(creada.getTime() - 24 * 3600 * 1000);
+              const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+                ...context.repo, workflow_id: 'vigia.yml', created: `>=${desde.toISOString()}`, per_page: 100
+              });
+              const t = runs.map(x => new Date(x.created_at).getTime()).sort((a, b) => a - b);
+              const ok = runs.filter(x => x.conclusion === 'success').length;
+              const fallas = runs.filter(x => x.conclusion && x.conclusion !== 'success').length;
+              let hueco = 0;
+              for (let i = 1; i < t.length; i++) hueco = Math.max(hueco, t[i] - t[i - 1]);
+              if (t.length) hueco = Math.max(hueco, creada.getTime() - t[t.length - 1], t[0] - desde.getTime());
+              const minHueco = Math.round(hueco / 60000);
+              const sano = runs.length >= 200 && minHueco <= 30 && fallas <= 5;
+              const fmt = ms => new Date(ms).toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit' });
+              const cuerpo = [
+                `Revisiones en 24 h: ${runs.length} (esperadas ~288)`,
+                `OK: ${ok} · con falla: ${fallas}`,
+                `Mayor tiempo sin revisar: ${minHueco} min`,
+                t.length ? `Primera: ${fmt(t[0])} · Última: ${fmt(t[t.length - 1])}` : 'No hubo revisiones',
+                `Estado ahora: ${r.estado}`,
+                sano ? 'Todo funcionando.' : 'ALGO FALLA: avísale a Claude.'
+              ].join('\n');
+              await fetch(`https://ntfy.sh/${process.env.NTFY_TOPIC}`, {
+                method: 'POST',
+                headers: {
+                  'Title': sano ? 'Vigia DIAN: funcionando' : 'Vigia DIAN: REVISAR, algo falla',
+                  'Priority': sano ? 'low' : 'high',
+                  'Tags': sano ? 'white_check_mark' : 'warning',
+                  'Click': run
+                },
+                body: cuerpo
+              });
+            }
+
             if (r.estado !== 'hay_cupo') return;
 
             // Aviso inmediato al celular por ntfy (cada vez que haya cupo). Al tocarlo abre el portal.
